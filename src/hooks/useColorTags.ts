@@ -4,8 +4,10 @@
  * 统一颜色定义，使用 FileTree 的 ColorKey 类型
  */
 
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback } from 'react'
 import type { ColorKey } from '../components/FileTree'
+import { useVaultStorage } from './useVaultStorage'
+import { logger } from '../utils/logger'
 
 // 重新导出 ColorKey 类型方便使用
 export type { ColorKey } from '../components/FileTree'
@@ -27,62 +29,15 @@ interface ColorTagsState {
 const TAGS_FILE = '.zennote/color_tags.json'
 
 export function useColorTags() {
-    const [colorTags, setColorTags] = useState<ColorTagsState>({})
-    const [isLoaded, setIsLoaded] = useState(false)
-
-    // 加载颜色标签的核心逻辑
-    const loadTags = useCallback(async () => {
-        try {
-            if (window.fs) {
-                const vaultPath = await window.fs.getVaultPath()
-                if (vaultPath) {
-                    try {
-                        const content = await window.fs.readFile(TAGS_FILE)
-                        setColorTags(JSON.parse(content))
-                        console.log('🎨 颜色标签已加载')
-                    } catch {
-                        // 文件不存在，使用空对象
-                        setColorTags({})
-                    }
-                } else {
-                    // 没有连接 vault，清空状态
-                    setColorTags({})
-                }
-            }
-        } catch (error) {
-            console.error('加载颜色标签失败:', error)
-            setColorTags({})
-        }
-        setIsLoaded(true)
-    }, [])
-
-    // 初始加载
-    useEffect(() => {
-        loadTags()
-    }, [loadTags])
-
-    // 监听 vault 变化事件
-    useEffect(() => {
-        const handleVaultChange = () => {
-            console.log('🔄 检测到 Vault 变化，重新加载颜色标签')
-            loadTags()
-        }
-        window.addEventListener('vault-changed', handleVaultChange)
-        return () => {
-            window.removeEventListener('vault-changed', handleVaultChange)
-        }
-    }, [loadTags])
-
-    // 保存颜色标签
-    const saveTags = useCallback(async (tags: ColorTagsState) => {
-        try {
-            if (window.fs) {
-                await window.fs.writeFile(TAGS_FILE, JSON.stringify(tags, null, 2))
-            }
-        } catch (error) {
-            console.error('保存颜色标签失败:', error)
-        }
-    }, [])
+    const {
+        data: colorTags,
+        isLoaded,
+        setData: setColorTags,
+        reload,
+    } = useVaultStorage<ColorTagsState>({
+        filePath: TAGS_FILE,
+        defaultValue: {},
+    })
 
     // 设置颜色标签
     const setColorTag = useCallback((path: string, color: ColorKey) => {
@@ -93,10 +48,9 @@ export function useColorTags() {
             } else {
                 newTags[path] = color
             }
-            saveTags(newTags)
             return newTags
         })
-    }, [saveTags])
+    }, [setColorTags])
 
     // 获取颜色标签
     const getColorTag = useCallback((path: string): ColorKey => {
@@ -117,18 +71,12 @@ export function useColorTags() {
                 const newTags = { ...prev }
                 delete newTags[oldPath]
                 newTags[newPath] = color
-                saveTags(newTags)
-                console.log('🎨 颜色标签路径更新:', oldPath, '→', newPath)
+                logger.info('🎨 颜色标签路径更新:', oldPath, '→', newPath)
                 return newTags
             }
             return prev
         })
-    }, [saveTags])
-
-    // 手动重新加载（供外部调用）
-    const reload = useCallback(() => {
-        loadTags()
-    }, [loadTags])
+    }, [setColorTags])
 
     return {
         colorTags,
@@ -142,4 +90,3 @@ export function useColorTags() {
 }
 
 export default useColorTags
-

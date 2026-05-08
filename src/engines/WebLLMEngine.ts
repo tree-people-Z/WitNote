@@ -4,6 +4,7 @@
  */
 
 import { LLMMessage } from '../services/types';
+import { logger } from '../utils/logger';
 
 export interface WebLLMProgress {
     progress: number;  // 0-1
@@ -40,9 +41,9 @@ export class WebLLMEngine {
             });
 
             this._isReady = true;
-            console.log(`✅ WebLLM 引擎初始化成功: ${this.modelId}`);
+            logger.info(`✅ WebLLM 引擎初始化成功: ${this.modelId}`);
         } catch (error) {
-            console.error('❌ WebLLM 初始化失败:', error);
+            logger.error('❌ WebLLM 初始化失败:', error);
             throw error;
         }
     }

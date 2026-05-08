@@ -319,6 +319,24 @@
         "version": "Version 1.0.0 · 2025",
         "license": "📜 License:"
     },
+    "aiDialog": {
+        "title": "AI Edit",
+        "selectedContent": "Selected Content",
+        "editPlaceholder": "Enter instruction, e.g.: make it more concise, translate to English, what does this say?",
+        "askPlaceholder": "Ask a follow-up...",
+        "original": "Original",
+        "aiSuggestion": "AI Suggestion",
+        "copySuggestion": "Copy AI Suggestion",
+        "copied": "Copied",
+        "regenerate": "Regenerate",
+        "generating": "Generating",
+        "copyAnswer": "Copy Answer",
+        "cancel": "Cancel",
+        "confirmReplace": "Confirm Replace",
+        "close": "Close",
+        "processing": "Processing...",
+        "submit": "Submit"
+    },
     "dialog": {
         "cancel": "Cancel",
         "confirm": "Confirm",

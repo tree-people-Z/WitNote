@@ -319,6 +319,24 @@
         "version": "版本 1.0.0 · 2025",
         "license": "📜 开源协议："
     },
+    "aiDialog": {
+        "title": "AI 编辑",
+        "selectedContent": "选中内容",
+        "editPlaceholder": "输入指令，例如：改得更简洁、翻译成英文、这段话讲了什么？",
+        "askPlaceholder": "输入追问...",
+        "original": "原文",
+        "aiSuggestion": "AI 建议",
+        "copySuggestion": "复制 AI 建议",
+        "copied": "已复制",
+        "regenerate": "重新生成",
+        "generating": "生成中",
+        "copyAnswer": "复制回答",
+        "cancel": "取消",
+        "confirmReplace": "确认替换",
+        "close": "关闭",
+        "processing": "处理中...",
+        "submit": "提交"
+    },
     "dialog": {
         "cancel": "取消",
         "confirm": "确认",

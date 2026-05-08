@@ -1,6 +1,7 @@
 /**
  * 浮动工具栏 - 最简版
  * 选中文字时显示，提供 Markdown 格式化和 AI 编辑功能
+ * 支持流式输出和连续对话
  */
 
 import React, { useEffect, useState, useCallback, useRef } from 'react'
@@ -9,7 +10,7 @@ import { Bold, Italic, Link, Heading1, Heading2, Quote, Sparkles } from 'lucide-
 import getCaretCoordinates from 'textarea-caret'
 import { useTranslation } from 'react-i18next'
 import AIDialog from './AIDialog'
-import { aiProcessText } from '../services/inlineAiEdit'
+import { aiProcessText, aiProcessTextStream, AIStreamCallbacks } from '../services/inlineAiEdit'
 import { UseEngineStoreReturn } from '../store/engineStore'
 
 interface FloatingToolbarProps {
@@ -212,6 +213,35 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         else if (e.key === 'Escape') cancelLink()
     }, [confirmLink, cancelLink])
 
+    /** 流式提交处理：包装 aiProcessTextStream 并提供回调 */
+    const handleSubmitStream = useCallback(async (
+        instruction: string,
+        selectedText: string,
+        callbacks: AIStreamCallbacks,
+        signal?: AbortSignal,
+        conversation?: Array<{ role: string; content: string }>
+    ) => {
+        await aiProcessTextStream(instruction, selectedText, engineStore, callbacks, signal, conversation)
+    }, [engineStore])
+
+    /** 非流式提交处理（用于编辑模式 preview） */
+    const handleSubmit = useCallback(async (instruction: string) => {
+        const { start, end } = selection
+        const selectedText = content.substring(start, end)
+        lastInstructionRef.current = instruction
+        setIsAiLoading(true)
+        try {
+            const result = await aiProcessText(instruction, selectedText, engineStore)
+            setResultType(result.type)
+            setPreviewData({ original: selectedText, new: result.content })
+        } catch (error) {
+            console.error('AI 处理失败:', error)
+            alert('AI 处理失败: ' + (error instanceof Error ? error.message : String(error)))
+        } finally {
+            setIsAiLoading(false)
+        }
+    }, [selection, content, engineStore])
+
     return (
         <>
             {isVisible && createPortal(
@@ -261,6 +291,17 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 isRegenerating={isAiRegenerating}
                 previewData={previewData}
                 selectedText={content.substring(selection.start, selection.end)}
+                onSubmitStream={handleSubmitStream}
+                onStreamComplete={(fullText: string, type: 'edit' | 'ask', instruction?: string) => {
+                    // 直接使用流式完成的结果，避免重复调用 API
+                    const selectedText = content.substring(selection.start, selection.end)
+                    setResultType(type)
+                    setPreviewData({ original: selectedText, new: fullText })
+                    // 同步指令到 lastInstructionRef，使「重新生成」能正确获取指令
+                    if (instruction) {
+                        lastInstructionRef.current = instruction
+                    }
+                }}
                 onConfirmPreview={() => {
                     const { start, end } = selection
                     const newContent = content.substring(0, start) + previewData!.new + content.substring(end)
@@ -271,6 +312,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 }}
                 onCancelPreview={() => {
                     setPreviewData(null)
+                    setResultType(null)
                 }}
                 onClose={() => {
                     if (!isAiLoading && !isAiRegenerating) {
@@ -283,22 +325,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                     }
                 }}
                 resultType={resultType}
-                onSubmit={async (instruction) => {
-                    const { start, end } = selection
-                    const selectedText = content.substring(start, end)
-                    lastInstructionRef.current = instruction
-                    setIsAiLoading(true)
-                    try {
-                        const result = await aiProcessText(instruction, selectedText, engineStore)
-                        setResultType(result.type)
-                        setPreviewData({ original: selectedText, new: result.content })
-                    } catch (error) {
-                        console.error('AI 处理失败:', error)
-                        alert('AI 处理失败: ' + (error instanceof Error ? error.message : String(error)))
-                    } finally {
-                        setIsAiLoading(false)
-                    }
-                }}
+                onSubmit={handleSubmit}
                 onRegenerate={async () => {
                     const { start, end } = selection
                     const selectedText = content.substring(start, end)

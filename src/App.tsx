@@ -293,6 +293,23 @@ const AppContent: React.FC = () => {
 
     // 搜索状态
     const [searchQuery, setSearchQuery] = useState('')
+    const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('')
+    const searchTimerRef = useRef<NodeJS.Timeout | null>(null)
+
+    // 搜索防抖：用户停止输入 300ms 后更新实际搜索词
+    useEffect(() => {
+        if (searchTimerRef.current) {
+            clearTimeout(searchTimerRef.current)
+        }
+        searchTimerRef.current = setTimeout(() => {
+            setDebouncedSearchQuery(searchQuery)
+        }, 300)
+        return () => {
+            if (searchTimerRef.current) {
+                clearTimeout(searchTimerRef.current)
+            }
+        }
+    }, [searchQuery])
 
     // 双栏模式右侧文件内容状态
     const [previewFileContent, setPreviewFileContent] = useState('')
@@ -932,10 +949,24 @@ const AppContent: React.FC = () => {
         return collectAllFiles(activeFolder)
     }, [activeFolder, getAllFiles])
 
+    // 搜索高亮辅助函数：将文本中的匹配关键词用 <mark> 包裹
+    const highlightText = (text: string, query: string): React.ReactNode => {
+        if (!query.trim()) return text
+        const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        const parts = text.split(new RegExp(`(${escapedQuery})`, 'gi'))
+        return parts.map((part, i) =>
+            part.toLowerCase() === query.toLowerCase()
+                ? <mark key={i} className="search-highlight">{part}</mark>
+                : part
+        )
+    }
+
     // 排序和筛选后的文件
     const sortedFilteredFiles = useMemo(() => {
+        // 使用防抖后的搜索词
+        const effectiveQuery = debouncedSearchQuery
         // 如果有搜索词，使用递归搜索范围；否则只显示当前文件夹的直接子文件
-        let files = searchQuery.trim() ? searchableFiles : currentFiles
+        let files = effectiveQuery.trim() ? searchableFiles : currentFiles
 
         // 颜色筛选
         if (filterColor !== 'all') {
@@ -943,8 +974,8 @@ const AppContent: React.FC = () => {
         }
 
         // 搜索过滤
-        if (searchQuery.trim()) {
-            const query = searchQuery.trim().toLowerCase()
+        if (effectiveQuery.trim()) {
+            const query = effectiveQuery.trim().toLowerCase()
             files = files.filter(f => {
                 // 按文件名搜索
                 const nameMatch = f.name.toLowerCase().includes(query)
@@ -2306,14 +2337,20 @@ const AppContent: React.FC = () => {
                                                                 {folderOrder.isPinned(file.path) && (
                                                                     <Pin size={12} className="pin-icon" />
                                                                 )}
-                                                                {file.name.replace(/\.[^/.]+$/, '')}
+                                                                {debouncedSearchQuery.trim()
+                                                                    ? highlightText(file.name.replace(/\.[^/.]+$/, ''), debouncedSearchQuery)
+                                                                    : file.name.replace(/\.[^/.]+$/, '')
+                                                                }
                                                             </div>
                                                             <div className="card-summary">
                                                                 {(() => {
                                                                     const ext = file.extension?.toLowerCase()
                                                                     if (ext === '.pdf' || ext === '.docx') return t('file.readOnlyPreview')
                                                                     if (['.jpg', '.jpeg', '.png', '.gif', '.webp'].includes(ext || '')) return t('file.previewImage')
-                                                                    return preview || '...'
+                                                                    const summaryText = preview || '...'
+                                                                    return debouncedSearchQuery.trim()
+                                                                        ? highlightText(summaryText, debouncedSearchQuery)
+                                                                        : summaryText
                                                                 })()}
                                                             </div>
                                                             <div className="card-date">

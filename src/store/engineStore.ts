@@ -8,6 +8,7 @@ import { OllamaModel } from '../services/types';
 import { WebLLMEngine } from '../engines/WebLLMEngine';
 import { OpenAIEngine } from '../engines/OpenAIEngine';
 import { ALL_WEBLLM_MODELS_INFO, DEFAULT_WEBLLM_MODEL } from '../engines/webllmModels';
+import { logger } from '../utils/logger';
 
 // 引擎类型
 export type EngineType = 'webllm' | 'ollama' | 'openai';
@@ -173,15 +174,15 @@ export function useEngineStore(options: UseEngineStoreOptions = {}): UseEngineSt
                         const isInCache = await hasModelInCache(modelInfo.model_id);
                         if (isInCache) {
                             cached.push(modelInfo.model_id);
-                            console.log('✅ 模型已缓存:', modelInfo.model_id);
+                            logger.info('✅ 模型已缓存:', modelInfo.model_id);
                         }
                     } catch (e) {
                         // 单个模型检测失败不影响其他模型
-                        console.log('检测模型缓存失败:', modelInfo.model_id, e);
+                        logger.info('检测模型缓存失败:', modelInfo.model_id, e);
                     }
                 }
 
-                console.log('📦 已缓存的模型列表:', cached);
+                logger.info('📦 已缓存的模型列表:', cached);
                 setWebllmCachedModels(cached);
 
                 // 自动初始化逻辑
@@ -192,13 +193,13 @@ export function useEngineStore(options: UseEngineStoreOptions = {}): UseEngineSt
 
                 // 情况1: 用户上次使用的是 WebLLM 且模型在缓存中
                 if (savedEngine === 'webllm' && savedModel && cached.includes(savedModel)) {
-                    console.log('🚀 自动初始化 WebLLM 引擎:', savedModel);
+                    logger.info('🚀 自动初始化 WebLLM 引擎:', savedModel);
                     modelToInit = savedModel;
                 }
                 // 情况2: 新安装(无偏好设置)但检测到有缓存的内置模型 -> 优先使用内置模型
                 else if (!savedEngine && cached.length > 0) {
                     const firstCachedModel = cached[0];
-                    console.log('🚀 检测到内置模型缓存，自动切换至 WebLLM:', firstCachedModel);
+                    logger.info('🚀 检测到内置模型缓存，自动切换至 WebLLM:', firstCachedModel);
 
                     // 切换状态
                     setEngine('webllm');
@@ -230,21 +231,22 @@ export function useEngineStore(options: UseEngineStoreOptions = {}): UseEngineSt
 
                         // 创建 WebLLMEngine 包装器并设置内部引擎
                         const webllmEngine = new WebLLMEngine(modelToInit);
-                        (webllmEngine as any).engine = engine;
-                        (webllmEngine as any)._isReady = true;
+                        // 设置内部引擎实例和就绪状态
+                        Object.defineProperty(webllmEngine, 'engine', { value: engine, writable: true });
+                        Object.defineProperty(webllmEngine, '_isReady', { value: true, writable: true });
 
                         webllmEngineRef.current = webllmEngine;
                         setWebllmReady(true);
-                        console.log('✅ WebLLM 自动初始化成功');
+                        logger.info('✅ WebLLM 自动初始化成功');
                     } catch (e) {
-                        console.error('❌ WebLLM 自动初始化失败:', e);
+                        logger.error('❌ WebLLM 自动初始化失败:', e);
                     } finally {
                         setWebllmLoading(false);
                         setWebllmProgress(null);
                     }
                 }
             } catch (e) {
-                console.log('检查 WebLLM 缓存失败:', e);
+                logger.info('检查 WebLLM 缓存失败:', e);
             }
         };
         checkCacheAndAutoInit();
@@ -272,7 +274,7 @@ export function useEngineStore(options: UseEngineStoreOptions = {}): UseEngineSt
     const initWebLLM = useCallback(async (modelId?: string) => {
         const targetModel = modelId || selectedModel || DEFAULT_WEBLLM_MODEL;
 
-        console.log('🚀 初始化 WebLLM:', targetModel);
+        logger.info('🚀 初始化 WebLLM:', targetModel);
 
         // 立即更新 selectedModel，确保加载动画显示在正确的模型卡片上
         setSelectedModel(targetModel);
@@ -303,9 +305,9 @@ export function useEngineStore(options: UseEngineStoreOptions = {}): UseEngineSt
                 setWebllmCachedModels(prev => [...prev, targetModel]);
             }
 
-            console.log('✅ WebLLM 初始化成功');
+            logger.info('✅ WebLLM 初始化成功');
         } catch (e) {
-            console.error('❌ WebLLM 初始化失败:', e);
+            logger.error('❌ WebLLM 初始化失败:', e);
             setError(e instanceof Error ? e.message : 'WebLLM 初始化失败');
             setWebllmReady(false);
         } finally {
@@ -343,9 +345,9 @@ export function useEngineStore(options: UseEngineStoreOptions = {}): UseEngineSt
                 webllmEngineRef.current = null;
             }
 
-            console.log('✅ 已删除模型缓存:', modelId);
+            logger.info('✅ 已删除模型缓存:', modelId);
         } catch (e) {
-            console.error('❌ 删除模型缓存失败:', e);
+            logger.error('❌ 删除模型缓存失败:', e);
         }
     }, [selectedModel]);
 
@@ -402,7 +404,7 @@ export function useEngineStore(options: UseEngineStoreOptions = {}): UseEngineSt
                 setOllamaAvailable(false);
             }
         } catch (e) {
-            console.log('Ollama 连接失败:', e);
+            logger.info('Ollama 连接失败:', e);
             setOllamaAvailable(false);
         }
     }, [ollamaConfig.host, ollamaConfig.port, selectedModel, selectModel]);
@@ -457,12 +459,12 @@ export function useEngineStore(options: UseEngineStoreOptions = {}): UseEngineSt
             if (success) {
                 cloudEngineRef.current = engine;
                 setCloudApiStatus('success');
-                console.log('✅ Cloud API 测试成功');
+                logger.info('✅ Cloud API 测试成功');
             } else {
                 throw new Error('连接测试失败');
             }
         } catch (e) {
-            console.error('❌ Cloud API 测试失败:', e);
+            logger.error('❌ Cloud API 测试失败:', e);
             setCloudApiStatus('error');
             setError(e instanceof Error ? e.message : 'API 连接失败');
         }

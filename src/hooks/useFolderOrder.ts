@@ -3,7 +3,9 @@
  * 使用相对路径存储 (fs API 会自动添加 vaultPath)
  */
 
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback } from 'react'
+import { useVaultStorage } from './useVaultStorage'
+import { logger } from '../utils/logger'
 
 // 存储文件路径
 const ORDER_FILE = '.zennote/folder_order.json'
@@ -20,96 +22,51 @@ interface StorageData {
     expandedFolders: string[]  // 展开的文件夹路径列表
 }
 
+// 默认数据
+const DEFAULT_DATA: StorageData = {
+    folderOrder: {},
+    pinnedFiles: [],
+    expandedFolders: [],
+}
+
 export function useFolderOrder() {
-    const [folderOrder, setFolderOrder] = useState<FolderOrderState>({})
-    const [pinnedFiles, setPinnedFiles] = useState<string[]>([])
-    const [expandedFolders, setExpandedFolders] = useState<string[]>([])
-    const [isLoaded, setIsLoaded] = useState(false)
-
-    // 加载排序数据的核心逻辑
-    const loadOrder = useCallback(async () => {
-        try {
-            if (window.fs) {
-                const vaultPath = await window.fs.getVaultPath()
-                if (vaultPath) {
-                    try {
-                        const content = await window.fs.readFile(ORDER_FILE)
-                        const data = JSON.parse(content)
-                        // 兼容旧格式
-                        if (data.folderOrder) {
-                            setFolderOrder(data.folderOrder)
-                            setPinnedFiles(data.pinnedFiles || [])
-                            setExpandedFolders(data.expandedFolders || [])
-                        } else {
-                            // 旧格式：直接是 folderOrder 对象
-                            setFolderOrder(data)
-                            setPinnedFiles([])
-                            setExpandedFolders([])
-                        }
-                        console.log('📌 图钉和排序数据已加载')
-                    } catch {
-                        // 文件不存在，使用空对象
-                        setFolderOrder({})
-                        setPinnedFiles([])
-                        setExpandedFolders([])
-                    }
-                } else {
-                    // 没有连接 vault，清空状态
-                    setFolderOrder({})
-                    setPinnedFiles([])
-                    setExpandedFolders([])
+    const {
+        data: storageData,
+        isLoaded,
+        setData: setStorageData,
+        reload,
+    } = useVaultStorage<StorageData>({
+        filePath: ORDER_FILE,
+        defaultValue: DEFAULT_DATA,
+        // 兼容旧格式：旧格式直接是 folderOrder 对象
+        migrate: (data: unknown): StorageData => {
+            if (data && typeof data === 'object' && !('folderOrder' in data)) {
+                return {
+                    folderOrder: data as FolderOrderState,
+                    pinnedFiles: [],
+                    expandedFolders: [],
                 }
             }
-        } catch (error) {
-            console.error('加载排序数据失败:', error)
-            setFolderOrder({})
-            setPinnedFiles([])
-            setExpandedFolders([])
-        }
-        setIsLoaded(true)
-    }, [])
+            return data as StorageData
+        },
+    })
 
-    // 初始加载
-    useEffect(() => {
-        loadOrder()
-    }, [loadOrder])
+    const { folderOrder, pinnedFiles, expandedFolders } = storageData
 
-    // 监听 vault 变化事件
-    useEffect(() => {
-        const handleVaultChange = () => {
-            console.log('🔄 检测到 Vault 变化，重新加载图钉和排序数据')
-            loadOrder()
-        }
-        window.addEventListener('vault-changed', handleVaultChange)
-        return () => {
-            window.removeEventListener('vault-changed', handleVaultChange)
-        }
-    }, [loadOrder])
-
-    // 保存排序数据
-    const saveData = useCallback(async (order: FolderOrderState, pinned: string[], expanded: string[]) => {
-        try {
-            if (window.fs) {
-                const data: StorageData = {
-                    folderOrder: order,
-                    pinnedFiles: pinned,
-                    expandedFolders: expanded
-                }
-                await window.fs.writeFile(ORDER_FILE, JSON.stringify(data, null, 2))
-            }
-        } catch (error) {
-            console.error('保存排序数据失败:', error)
-        }
-    }, [])
+    // 保存数据
+    const saveData = useCallback(async (
+        order: FolderOrderState,
+        pinned: string[],
+        expanded: string[]
+    ) => {
+        await setStorageData({ folderOrder: order, pinnedFiles: pinned, expandedFolders: expanded })
+    }, [setStorageData])
 
     // 设置排序（针对特定父目录）
     const setOrder = useCallback((parentPath: string, orderedPaths: string[]) => {
-        setFolderOrder(prev => {
-            const newOrder = { ...prev, [parentPath]: orderedPaths }
-            saveData(newOrder, pinnedFiles, expandedFolders)
-            return newOrder
-        })
-    }, [saveData, pinnedFiles, expandedFolders])
+        const newOrder = { ...folderOrder, [parentPath]: orderedPaths }
+        saveData(newOrder, pinnedFiles, expandedFolders)
+    }, [saveData, folderOrder, pinnedFiles, expandedFolders])
 
     // 获取排序数组
     const getOrder = useCallback((parentPath: string): string[] => {
@@ -124,22 +81,18 @@ export function useFolderOrder() {
         const newPinned = isPinning
             ? [filePath, ...pinnedFiles.filter(p => p !== filePath)]  // 置顶到首位
             : pinnedFiles.filter(p => p !== filePath)
-        setPinnedFiles(newPinned)
 
         // 如果是置顶操作且有 parentKey，同时更新排序列表
         if (isPinning && parentKey) {
-            setFolderOrder(prevOrder => {
-                const order = prevOrder[parentKey] || []
-                // 将文件移至排序列表首位
-                const newOrderList = [filePath, ...order.filter(p => p !== filePath)]
-                const newOrder = { ...prevOrder, [parentKey]: newOrderList }
-                saveData(newOrder, newPinned, expandedFolders)
-                console.log('📌 图钉置顶:', filePath, '→ 移至', parentKey, '首位')
-                return newOrder
-            })
+            const order = folderOrder[parentKey] || []
+            // 将文件移至排序列表首位
+            const newOrderList = [filePath, ...order.filter(p => p !== filePath)]
+            const newOrder = { ...folderOrder, [parentKey]: newOrderList }
+            saveData(newOrder, newPinned, expandedFolders)
+            logger.info('📌 图钉置顶:', filePath, '→ 移至', parentKey, '首位')
         } else {
             saveData(folderOrder, newPinned, expandedFolders)
-            console.log('📌 图钉切换:', filePath, isPinning ? '固定' : '取消固定')
+            logger.info('📌 图钉切换:', filePath, isPinning ? '固定' : '取消固定')
         }
     }, [saveData, folderOrder, pinnedFiles, expandedFolders])
 
@@ -171,41 +124,34 @@ export function useFolderOrder() {
 
     // 更新图钉路径（当文件移动时调用）
     const updatePinnedPath = useCallback((oldPath: string, newPath: string) => {
-        setPinnedFiles(prev => {
-            const index = prev.indexOf(oldPath)
-            if (index !== -1) {
-                const newPinned = [...prev]
-                newPinned[index] = newPath
-                saveData(folderOrder, newPinned, expandedFolders)
-                console.log('📌 图钉路径更新:', oldPath, '→', newPath)
-                return newPinned
-            }
-            return prev
-        })
-    }, [saveData, folderOrder, expandedFolders])
+        const index = pinnedFiles.indexOf(oldPath)
+        if (index !== -1) {
+            const newPinned = [...pinnedFiles]
+            newPinned[index] = newPath
+            saveData(folderOrder, newPinned, expandedFolders)
+            logger.info('📌 图钉路径更新:', oldPath, '→', newPath)
+        }
+    }, [saveData, folderOrder, pinnedFiles, expandedFolders])
 
     // 更新排序列表中的路径（当文件移动时调用）
     const updateOrderPath = useCallback((oldPath: string, newPath: string, oldParentKey: string, newParentKey: string) => {
-        setFolderOrder(prev => {
-            const newOrder = { ...prev }
+        const newOrder = { ...folderOrder }
 
-            // 从旧父目录移除
-            if (newOrder[oldParentKey]) {
-                newOrder[oldParentKey] = newOrder[oldParentKey].filter(p => p !== oldPath)
-            }
+        // 从旧父目录移除
+        if (newOrder[oldParentKey]) {
+            newOrder[oldParentKey] = newOrder[oldParentKey].filter(p => p !== oldPath)
+        }
 
-            // 添加到新父目录
-            if (!newOrder[newParentKey]) {
-                newOrder[newParentKey] = []
-            }
-            if (!newOrder[newParentKey].includes(newPath)) {
-                newOrder[newParentKey].unshift(newPath)  // 添加到开头
-            }
+        // 添加到新父目录
+        if (!newOrder[newParentKey]) {
+            newOrder[newParentKey] = []
+        }
+        if (!newOrder[newParentKey].includes(newPath)) {
+            newOrder[newParentKey].unshift(newPath)  // 添加到开头
+        }
 
-            saveData(newOrder, pinnedFiles, expandedFolders)
-            console.log('📂 排序路径更新:', oldPath, '→', newPath)
-            return newOrder
-        })
+        saveData(newOrder, pinnedFiles, expandedFolders)
+        logger.info('📂 排序路径更新:', oldPath, '→', newPath)
     }, [saveData, pinnedFiles, expandedFolders])
 
     // 检查文件夹是否展开
@@ -215,25 +161,19 @@ export function useFolderOrder() {
 
     // 切换文件夹展开状态
     const toggleExpanded = useCallback((folderPath: string) => {
-        setExpandedFolders(prev => {
-            const newExpanded = prev.includes(folderPath)
-                ? prev.filter(p => p !== folderPath)
-                : [...prev, folderPath]
-            saveData(folderOrder, pinnedFiles, newExpanded)
-            return newExpanded
-        })
+        const newExpanded = expandedFolders.includes(folderPath)
+            ? expandedFolders.filter(p => p !== folderPath)
+            : [...expandedFolders, folderPath]
+        saveData(folderOrder, pinnedFiles, newExpanded)
     }, [saveData, folderOrder, pinnedFiles])
 
     // 展开指定文件夹（确保展开，不是切换）
     const expandFolder = useCallback((folderPath: string) => {
-        setExpandedFolders(prev => {
-            if (prev.includes(folderPath)) {
-                return prev  // 已展开，不变
-            }
-            const newExpanded = [...prev, folderPath]
-            saveData(folderOrder, pinnedFiles, newExpanded)
-            return newExpanded
-        })
+        if (expandedFolders.includes(folderPath)) {
+            return  // 已展开，不变
+        }
+        const newExpanded = [...expandedFolders, folderPath]
+        saveData(folderOrder, pinnedFiles, newExpanded)
     }, [saveData, folderOrder, pinnedFiles])
 
     // 展开到指定文件路径（展开所有父级文件夹）
@@ -249,21 +189,13 @@ export function useFolderOrder() {
 
         if (parentPaths.length === 0) return  // 根目录文件无需展开
 
-        setExpandedFolders(prev => {
-            const needToExpand = parentPaths.filter(p => !prev.includes(p))
-            if (needToExpand.length === 0) {
-                return prev  // 所有父级已展开
-            }
-            const newExpanded = [...prev, ...needToExpand]
-            saveData(folderOrder, pinnedFiles, newExpanded)
-            return newExpanded
-        })
+        const needToExpand = parentPaths.filter(p => !expandedFolders.includes(p))
+        if (needToExpand.length === 0) {
+            return  // 所有父级已展开
+        }
+        const newExpanded = [...expandedFolders, ...needToExpand]
+        saveData(folderOrder, pinnedFiles, newExpanded)
     }, [saveData, folderOrder, pinnedFiles])
-
-    // 手动重新加载（供外部调用）
-    const reload = useCallback(() => {
-        loadOrder()
-    }, [loadOrder])
 
     return {
         folderOrder,
@@ -284,3 +216,5 @@ export function useFolderOrder() {
         reload,
     }
 }
+
+export default useFolderOrder

@@ -10,6 +10,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { UseEngineStoreReturn } from '../store/engineStore'
+import { logger } from '../utils/logger'
 
 interface UseAutocompleteOptions {
     /** 输入防抖延迟（毫秒） */
@@ -178,7 +179,7 @@ export function useAutocomplete(
             return
         }
 
-        console.log('🔮 Autocomplete generateSuggestion:', { engine: engineStore.currentEngine })
+        logger.info('🔮 Autocomplete generateSuggestion:', { engine: engineStore.currentEngine })
 
         // 创建新的 AbortController
         abortControllerRef.current = new AbortController()
@@ -214,10 +215,10 @@ ${context}
                     // 检查 WebLLM 引擎状态
                     const engine = engineStore.getEngine()
                     if (!engine || !engineStore.webllmReady) {
-                        console.log('⚠️ Autocomplete: WebLLM 未就绪')
+                        logger.warn('⚠️ Autocomplete: WebLLM 未就绪')
                         return
                     }
-                    console.log('🔮 Autocomplete: 使用 WebLLM')
+                    logger.info('🔮 Autocomplete: 使用 WebLLM')
                     const response = await engine.chat.completions.create({
                         messages,
                         max_tokens: maxTokens,
@@ -233,7 +234,7 @@ ${context}
                         || engineStore.ollamaModels?.[0]?.name
 
                     if (!ollamaModel) {
-                        console.log('⚠️ Autocomplete: Ollama 没有可用模型')
+                        logger.warn('⚠️ Autocomplete: Ollama 没有可用模型')
                         return
                     }
 
@@ -244,7 +245,7 @@ ${context}
                         ollamaModel.toLowerCase().includes('qwq')
 
                     if (isThinkingModel) {
-                        console.log('⚠️ Autocomplete: 思考型模型不支持智能续写，跳过', ollamaModel)
+                        logger.warn('⚠️ Autocomplete: 思考型模型不支持智能续写，跳过', ollamaModel)
                         return
                     }
 
@@ -254,7 +255,7 @@ ${context}
                     const ollamaPort = engineStore.ollamaConfig?.port || 11434
                     const ollamaBaseUrl = `http://${ollamaHost}:${ollamaPort}`
 
-                    console.log('🔮 Autocomplete: 使用 Ollama 模型', ollamaModel, '地址:', ollamaBaseUrl)
+                    logger.info('🔮 Autocomplete: 使用 Ollama 模型', ollamaModel, '地址:', ollamaBaseUrl)
 
                     const response = await fetch(`${ollamaBaseUrl}/api/chat`, {
                         method: 'POST',
@@ -283,11 +284,11 @@ ${context}
                     // Cloud API - 使用 OpenAIEngine 的 chat 方法（内部使用流式请求避免 CORS 问题）
                     const engine = engineStore.getEngine()
                     if (!engine || typeof engine.chat !== 'function') {
-                        console.log('⚠️ Autocomplete: Cloud API 引擎未初始化')
+                        logger.warn('⚠️ Autocomplete: Cloud API 引擎未初始化')
                         return
                     }
 
-                    console.log('🔮 Autocomplete: 使用 Cloud API')
+                    logger.info('🔮 Autocomplete: 使用 Cloud API')
 
                     try {
                         responseText = await engine.chat(messages, {
@@ -304,7 +305,7 @@ ${context}
                 }
 
                 default:
-                    console.log('⚠️ Autocomplete: 不支持的引擎', engineStore.currentEngine)
+                    logger.warn('⚠️ Autocomplete: 不支持的引擎', engineStore.currentEngine)
                     return
             }
 
@@ -338,7 +339,7 @@ ${context}
 
             // 设置建议
             if (responseText) {
-                console.log('🔮 Autocomplete: 生成建议:', responseText.slice(0, 50))
+                logger.info('🔮 Autocomplete: 生成建议:', responseText.slice(0, 50))
                 setSuggestion(responseText)
             }
 
@@ -347,7 +348,7 @@ ${context}
                 // 请求被取消，忽略
                 return
             }
-            console.error('Autocomplete 生成失败:', error)
+            logger.error('Autocomplete 生成失败:', error)
         } finally {
             setIsLoading(false)
         }
@@ -373,22 +374,22 @@ ${context}
 
         // 如果上下文太短，不触发（至少需要 5 个字符）
         if (context.trim().length < 5) {
-            console.log('🔮 Autocomplete: 上下文太短')
+            logger.info('🔮 Autocomplete: 上下文太短')
             return
         }
 
-        console.log('🔮 Autocomplete: 设置防抖定时器', delay, 'ms')
+        logger.info('🔮 Autocomplete: 设置防抖定时器', delay, 'ms')
 
         // 设置防抖定时器
         debounceTimerRef.current = setTimeout(() => {
-            console.log('🔮 Autocomplete: 触发生成建议')
+            logger.info('🔮 Autocomplete: 触发生成建议')
             generateSuggestion(context)
         }, delay)
     }, [enabled, cleanup, maxContextLength, debounceMs, generateSuggestion])
 
     // 处理输入变化
     const handleInput = useCallback((content: string, cursorPos: number) => {
-        console.log('🔮 Autocomplete handleInput:', { enabled, cursorPos, contentLength: content.length })
+        logger.info('🔮 Autocomplete handleInput:', { enabled, cursorPos, contentLength: content.length })
         triggerGeneration(content, cursorPos)
     }, [enabled, triggerGeneration])
 
@@ -406,7 +407,7 @@ ${context}
         const isAtLineEnd = content[cursorPos] === '\n'
 
         if ((isAtEOF || isAtLineEnd) && content.trim().length >= 5) {
-            console.log('🔮 Autocomplete: 光标在段落/文末，触发续写')
+            logger.info('🔮 Autocomplete: 光标在段落/文末，触发续写')
             triggerGeneration(content, cursorPos, debounceMs) // 保持一致的延迟
         }
     }, [enabled, triggerGeneration, debounceMs])
@@ -415,7 +416,7 @@ ${context}
     const triggerContinuation = useCallback((content: string, cursorPos: number) => {
         if (!enabled) return
 
-        console.log('🔮 Autocomplete: 触发连续续写')
+        logger.info('🔮 Autocomplete: 触发连续续写')
         // 使用较短的延迟，让续写更快触发
         triggerGeneration(content, cursorPos, debounceMs)
     }, [enabled, triggerGeneration, debounceMs])

@@ -5,13 +5,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { isWebLLMEnabled } from '../utils/platform';
-
-// 提示词模板
-export interface PromptTemplate {
-    id: string;
-    name: string;
-    content: string;
-}
+import { logger } from '../utils/logger';
+import type { PromptTemplate, AppSettings } from '../shared/types';
 
 // 预设角色类型
 export interface PresetRole {
@@ -36,42 +31,6 @@ export const PRESET_ROLES: PresetRole[] = [
     { id: 'health', nameKey: 'roles.health', icon: 'Activity', promptKey: 'roles.healthPrompt' },
     { id: 'chef', nameKey: 'roles.chef', icon: 'Utensils', promptKey: 'roles.chefPrompt' },
 ];
-
-// 应用设置
-export interface AppSettings {
-    // 外观
-    theme: 'light' | 'dark' | 'tea';
-    fontFamily: 'system' | 'serif';
-    fontSize: number; // 12-18
-
-    // Ollama 配置
-    ollamaBaseUrl: string;
-    ollamaEnabled: boolean;
-
-    // AI 策略
-    preferredEngine: 'ollama' | 'webllm';
-    autoFallback: boolean;
-
-    // 角色设定 - 可编辑的系统提示词（默认使用内置提示词）
-    systemPrompt: string;
-    promptTemplates: PromptTemplate[];
-
-    // 编辑器偏好
-    defaultFormat: 'txt' | 'md';  // 默认文件格式
-    smartFormatConversion: boolean;  // 智能格式转换（true: MD转TXT时去标符, false: 1:1转换）
-
-    // 自动补齐配置
-    autocompleteEnabled: boolean;  // 是否启用自动补齐
-    autocompletePrompt: string;    // 自定义续写提示词（空则使用默认）
-    autocompleteDelay: number;     // 延迟时间（毫秒）
-    autocompleteUseRolePrompt: boolean;  // 是否使用角色设定影响续写风格
-    autocompleteContextLength: number;   // 上下文长度（字符数）
-
-    // 聊天记录管理
-    chatRetentionDays: number;     // 保留天数: 0=永久, 1/3/7/30
-    chatMaxMessages: number;       // 最大消息数量: 10/20/50/100
-    chatMaxSizeKB: number;         // 最大文件大小: 10/50/100 KB
-}
 
 // 默认设置
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -166,7 +125,7 @@ export function useSettings(): UseSettingsReturn {
                     }
                 }
             } catch (error) {
-                console.error('加载设置失败:', error);
+                logger.error('加载设置失败:', error);
             } finally {
                 setIsLoading(false);
             }
@@ -231,7 +190,7 @@ export function useSettings(): UseSettingsReturn {
                 );
             }
         } catch (error) {
-            console.error('保存设置失败:', error);
+            logger.error('保存设置失败:', error);
         }
     }, []);
 
@@ -245,7 +204,7 @@ export function useSettings(): UseSettingsReturn {
                 }
             }
         } catch (error) {
-            console.error('保存设置失败:', error);
+            logger.error('保存设置失败:', error);
         }
     }, []);
 
@@ -257,7 +216,7 @@ export function useSettings(): UseSettingsReturn {
                 await window.settings.reset();
             }
         } catch (error) {
-            console.error('重置设置失败:', error);
+            logger.error('重置设置失败:', error);
         }
     }, []);
 
@@ -291,7 +250,7 @@ export function useSettings(): UseSettingsReturn {
     // 添加提示词模板
     const addPromptTemplate = useCallback(async (name: string, content: string) => {
         if (settings.promptTemplates.length >= 5) {
-            console.warn('提示词模板数量已达上限 (5)');
+            logger.warn('提示词模板数量已达上限 (5)');
             return;
         }
 

@@ -5,6 +5,7 @@
 
 import React from 'react'
 import { Coffee, Folder } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 interface ContextIndicatorProps {
     fileName?: string | null
@@ -17,13 +18,14 @@ export const ContextIndicator: React.FC<ContextIndicatorProps> = ({
     folderName,
     contextType
 }) => {
+    const { t } = useTranslation()
     if (!contextType) return null
 
     if (contextType === 'file' && fileName) {
         return (
             <div className="context-indicator">
                 <Coffee size={12} strokeWidth={1.5} />
-                <span>阅读：</span>
+                <span>{t('chat.contextFile')}：</span>
                 <span className="context-name">{fileName}</span>
             </div>
         )
@@ -33,7 +35,7 @@ export const ContextIndicator: React.FC<ContextIndicatorProps> = ({
         return (
             <div className="context-indicator">
                 <Folder size={12} strokeWidth={1.5} />
-                <span>在看文件夹：</span>
+                <span>{t('chat.contextFolder')}：</span>
                 <span className="context-name">{folderName}</span>
             </div>
         )

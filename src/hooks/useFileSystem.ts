@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { logger } from '../utils/logger'
 
 // 文件类型常量
 export const EDITABLE_EXTENSIONS = ['.md', '.txt']
@@ -120,7 +121,7 @@ export function useFileSystem(): UseFileSystemReturn {
                 }
                 setIsInitialized(true)
             } catch (error) {
-                console.error('初始化文件系统失败:', error)
+                logger.error('初始化文件系统失败:', error)
                 setIsInitialized(true)
             }
         }
@@ -142,7 +143,7 @@ export function useFileSystem(): UseFileSystemReturn {
         if (!vaultPath) return
 
         const cleanup = window.fs.onFileChange((event: FileChangeEvent) => {
-            console.log('📁 文件变化:', event.type, event.path)
+            logger.info('文件变化:', event.type, event.path)
             refreshTree()
 
             // 如果当前打开的文件被删除，清空编辑器
@@ -184,9 +185,9 @@ export function useFileSystem(): UseFileSystemReturn {
                                 setActiveFile(fileNode)
                                 setFileContent(content)
                                 lastContentRef.current = content
-                                console.log('📂 恢复活动文件:', fileNode.path)
+                                logger.info('恢复活动文件:', fileNode.path)
                             } catch (e) {
-                                console.error('恢复文件失败:', e)
+                                logger.error('恢复文件失败:', e)
                                 localStorage.removeItem(STORAGE_KEYS.ACTIVE_FILE_PATH)
                             }
                         } else {
@@ -201,7 +202,7 @@ export function useFileSystem(): UseFileSystemReturn {
                             const folderNode = findNodeByPath(tree, savedFolderPath)
                             if (folderNode && folderNode.isDirectory) {
                                 setActiveFolder(folderNode)
-                                console.log('📁 恢复活动文件夹:', folderNode.path)
+                                logger.info('恢复活动文件夹:', folderNode.path)
                             } else {
                                 localStorage.removeItem(STORAGE_KEYS.ACTIVE_FOLDER_PATH)
                             }
@@ -221,7 +222,7 @@ export function useFileSystem(): UseFileSystemReturn {
                     }
                 }
             } catch (error) {
-                console.error('初始化文件树失败:', error)
+                logger.error('初始化文件树失败:', error)
             } finally {
                 setIsLoading(false)
             }
@@ -265,7 +266,7 @@ export function useFileSystem(): UseFileSystemReturn {
                 }
             }
         } catch (error) {
-            console.error('刷新文件树失败:', error)
+            logger.error('刷新文件树失败:', error)
         } finally {
             setIsLoading(false)
         }
@@ -282,12 +283,12 @@ export function useFileSystem(): UseFileSystemReturn {
                 await window.fs.watch(path)
                 // 派发 vault 变化事件，通知其他 hooks 重新加载设置
                 window.dispatchEvent(new CustomEvent('vault-changed'))
-                console.log('📂 Vault 已连接，派发 vault-changed 事件')
+                logger.info('Vault 已连接，派发 vault-changed 事件')
                 return true
             }
             return false
         } catch (error) {
-            console.error('选择目录失败:', error)
+            logger.error('选择目录失败:', error)
             return false
         }
     }, [])
@@ -307,14 +308,14 @@ export function useFileSystem(): UseFileSystemReturn {
                 // 默认标题 + 空内容 = 删除
                 try {
                     await window.fs.deleteFile(activeFile.path)
-                    console.log('🗑️ 删除空文件:', activeFile.path)
+                    logger.info('删除空文件:', activeFile.path)
                     await refreshTree()
                 } catch (error) {
-                    console.error('删除空文件失败:', error)
+                    logger.error('删除空文件失败:', error)
                 }
             } else {
                 // 用户已修改标题但内容为空 = 保留文件（只保存）
-                console.log('📝 保留标题但内容为空的文件:', activeFile.path)
+                logger.info('保留标题但内容为空的文件:', activeFile.path)
             }
         } else if (activeFile && fileContent !== lastContentRef.current) {
             // 保存当前文件（如果有修改）
@@ -376,9 +377,9 @@ export function useFileSystem(): UseFileSystemReturn {
         if (activeFile && !fileContent.trim() && !isNewlyCreatedFile) {
             try {
                 await window.fs.deleteFile(activeFile.path)
-                console.log('🗑️ 删除空文件:', activeFile.path)
+                logger.info('删除空文件:', activeFile.path)
             } catch (error) {
-                console.error('删除空文件失败:', error)
+                logger.error('删除空文件失败:', error)
             }
         } else if (activeFile && fileContent !== lastContentRef.current) {
             // 保存当前文件（如果有修改）
@@ -415,7 +416,7 @@ export function useFileSystem(): UseFileSystemReturn {
                 setIsNewlyCreatedFile(false)
             }
         } catch (error) {
-            console.error('打开文件失败:', error)
+            logger.error('打开文件失败:', error)
         }
     }, [activeFile, fileContent, fileTree, selectFolder, isNewlyCreatedFile])
 
@@ -428,9 +429,9 @@ export function useFileSystem(): UseFileSystemReturn {
         try {
             await window.fs.writeFile(activeFile.path, fileContent)
             lastContentRef.current = fileContent
-            console.log('💾 文件已保存:', activeFile.path)
+            logger.info('文件已保存:', activeFile.path)
         } catch (error) {
-            console.error('保存文件失败:', error)
+            logger.error('保存文件失败:', error)
         }
     }, [activeFile, fileContent])
 
@@ -450,7 +451,7 @@ export function useFileSystem(): UseFileSystemReturn {
             if (activeFile && content !== lastContentRef.current) {
                 await window.fs.writeFile(activeFile.path, content)
                 lastContentRef.current = content
-                console.log('💾 自动保存:', activeFile.path)
+                logger.info('自动保存:', activeFile.path)
 
                 // 检测被移除的图片引用并清理孤儿图片
                 const oldImages = extractImagePaths(oldContent)
@@ -458,7 +459,7 @@ export function useFileSystem(): UseFileSystemReturn {
                 const removedImages = oldImages.filter(img => !newImages.includes(img))
 
                 if (removedImages.length > 0) {
-                    console.log('🖼️ 检测到移除的图片引用:', removedImages)
+                    logger.info('检测到移除的图片引用:', removedImages)
                     // 获取笔记目录路径
                     const fileDir = activeFile.path.includes('/')
                         ? activeFile.path.substring(0, activeFile.path.lastIndexOf('/'))
@@ -505,7 +506,7 @@ export function useFileSystem(): UseFileSystemReturn {
             }
             await openFile(newNode)
         } catch (error) {
-            console.error('创建文件失败:', error)
+            logger.error('创建文件失败:', error)
         }
     }, [vaultPath, activeFolder, refreshTree, openFile])
 
@@ -552,7 +553,7 @@ export function useFileSystem(): UseFileSystemReturn {
             selectFolder(newNode)
             return path
         } catch (error) {
-            console.error('创建文件夹失败:', error)
+            logger.error('创建文件夹失败:', error)
             return null
         }
     }, [vaultPath, activeFolder, fileTree, refreshTree, selectFolder])
@@ -586,7 +587,7 @@ export function useFileSystem(): UseFileSystemReturn {
 
             // 清理孤儿图片
             if (imagePathsToCheck.length > 0) {
-                console.log('🖼️ 检查删除笔记后的孤儿图片:', imagePathsToCheck)
+                logger.info('检查删除笔记后的孤儿图片:', imagePathsToCheck)
                 // 获取笔记目录路径
                 const fileDir = path.includes('/')
                     ? path.substring(0, path.lastIndexOf('/'))
@@ -604,7 +605,7 @@ export function useFileSystem(): UseFileSystemReturn {
                 }
             }
         } catch (error) {
-            console.error('删除文件失败:', error)
+            logger.error('删除文件失败:', error)
         }
     }, [activeFile, refreshTree])
 
@@ -648,7 +649,7 @@ export function useFileSystem(): UseFileSystemReturn {
             }, 500)
         } catch (error) {
             isRenamingRef.current = false
-            console.error('重命名失败:', error)
+            logger.error('重命名失败:', error)
         }
     }, [activeFile, activeFolder])
 
@@ -670,14 +671,14 @@ export function useFileSystem(): UseFileSystemReturn {
             // 检查是否移动到自身或子目录（防止循环引用）
             if (sourcePath === newPath) return false
             if (newPath.startsWith(sourcePath + '/')) {
-                console.error(t('file.moveErrorSubdirectory'))
+                logger.error(t('file.moveErrorSubdirectory'))
                 return false
             }
 
             // 检查目标是否已存在同名文件
             const existingItem = findNodeByPath(fileTree, newPath)
             if (existingItem) {
-                console.error(t('file.moveErrorDuplicate'))
+                logger.error(t('file.moveErrorDuplicate'))
                 return false
             }
 
@@ -699,10 +700,10 @@ export function useFileSystem(): UseFileSystemReturn {
                 })
             }
 
-            console.log(`✅ 已移动: ${sourcePath} → ${newPath}`)
+            logger.info(`已移动: ${sourcePath} → ${newPath}`)
             return true
         } catch (error) {
-            console.error('移动失败:', error)
+            logger.error('移动失败:', error)
             return false
         }
     }, [activeFile, activeFolder, fileTree, refreshTree])
@@ -713,7 +714,7 @@ export function useFileSystem(): UseFileSystemReturn {
      * - TXT → MD：如果同名 MD 存在则打开，否则重命名当前文件
      */
     const convertFileFormat = useCallback(async (smartConversion: boolean = true) => {
-        console.log('🔄 格式转换 - smartConversion:', smartConversion)
+        logger.info('格式转换 - smartConversion:', smartConversion)
         if (!activeFile) return
 
         const currentExt = activeFile.extension?.toLowerCase()?.replace('.', '')
@@ -750,7 +751,7 @@ export function useFileSystem(): UseFileSystemReturn {
                 }
                 await openFile(newNode)
             } catch (error) {
-                console.error('格式转换失败:', error)
+                logger.error('格式转换失败:', error)
             }
             return
         }
@@ -775,7 +776,7 @@ export function useFileSystem(): UseFileSystemReturn {
                     }
                     await openFile(newNode)
                 } catch (error) {
-                    console.error('格式转换失败:', error)
+                    logger.error('格式转换失败:', error)
                 }
             }
             return
@@ -877,7 +878,7 @@ export function useFileSystem(): UseFileSystemReturn {
                 await openFile(newNode)
             }
         } catch (error) {
-            console.error('格式转换失败:', error)
+            logger.error('格式转换失败:', error)
         }
     }, [activeFile, fileContent, fileTree, refreshTree, openFile])
 
@@ -921,7 +922,7 @@ export function useFileSystem(): UseFileSystemReturn {
 
             return result
         } catch (error) {
-            console.error('导出 PDF 失败:', error)
+            logger.error('导出 PDF 失败:', error)
             return {
                 success: false,
                 error: error instanceof Error ? error.message : t('export.exportFailed')

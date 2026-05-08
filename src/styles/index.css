@@ -1675,6 +1675,21 @@ select:focus {
   opacity: 0.8;
 }
 
+/* 搜索高亮样式 */
+.search-highlight {
+  background: rgba(255, 200, 0, 0.35);
+  color: var(--text-primary);
+  border-radius: 2px;
+  padding: 0 1px;
+  font-weight: 600;
+}
+
+/* 卡片摘要中的搜索高亮 */
+.card-summary .search-highlight {
+  background: rgba(255, 200, 0, 0.3);
+  font-weight: 500;
+}
+
 /* 卡片摘要 - 限制行数，显示省略号 */
 .file-card-square .card-summary {
   flex: 1;

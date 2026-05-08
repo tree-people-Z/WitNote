@@ -6,6 +6,7 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 interface DiffPreviewProps {
     originalText: string
@@ -15,6 +16,7 @@ interface DiffPreviewProps {
 }
 
 const DiffPreview: React.FC<DiffPreviewProps> = ({ originalText, newText, onConfirm, onCancel }) => {
+    const { t } = useTranslation()
     return createPortal(
         <div style={{
             position: 'fixed', inset: 0, zIndex: 20000,
@@ -33,7 +35,7 @@ const DiffPreview: React.FC<DiffPreviewProps> = ({ originalText, newText, onConf
                     borderBottom: '1px solid rgba(0, 0, 0, 0.06)',
                     fontSize: '15px', fontWeight: 600, color: '#1a1a1a',
                 }}>
-                    AI 修改预览
+                    {t('aiDialog.title')}
                 </div>
 
                 {/* 对比区域 */}
@@ -43,7 +45,7 @@ const DiffPreview: React.FC<DiffPreviewProps> = ({ originalText, newText, onConf
                         <div style={{
                             fontSize: '11px', fontWeight: 600, color: 'rgba(0,0,0,0.4)',
                             textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px',
-                        }}>原文</div>
+                        }}>{t('aiDialog.original')}</div>
                         <div style={{
                             padding: '10px 12px',
                             background: 'rgba(0, 0, 0, 0.03)',
@@ -69,7 +71,7 @@ const DiffPreview: React.FC<DiffPreviewProps> = ({ originalText, newText, onConf
                         <div style={{
                             fontSize: '11px', fontWeight: 600, color: '#a855f7',
                             textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px',
-                        }}>AI 建议</div>
+                        }}>{t('aiDialog.aiSuggestion')}</div>
                         <div style={{
                             padding: '10px 12px',
                             background: 'rgba(168, 85, 247, 0.06)',
@@ -94,13 +96,13 @@ const DiffPreview: React.FC<DiffPreviewProps> = ({ originalText, newText, onConf
                         border: 'none', borderRadius: '8px',
                         background: 'rgba(0, 0, 0, 0.06)', color: 'rgba(0,0,0,0.6)',
                         cursor: 'pointer',
-                    }}>取消</button>
+                    }}>{t('aiDialog.cancel')}</button>
                     <button onClick={onConfirm} style={{
                         padding: '7px 18px', fontSize: '13px', fontWeight: 500,
                         border: 'none', borderRadius: '8px',
                         background: '#a855f7', color: '#fff',
                         cursor: 'pointer',
-                    }}>确认替换</button>
+                    }}>{t('aiDialog.confirmReplace')}</button>
                 </div>
             </div>
         </div>,

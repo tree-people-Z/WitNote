@@ -12,6 +12,7 @@ import {
     OLLAMA_BASE_URL,
     OLLAMA_DETECT_TIMEOUT
 } from './types';
+import { logger } from '../utils/logger';
 
 export class OllamaService implements LLMProvider {
     readonly type = 'ollama' as const;
@@ -42,19 +43,19 @@ export class OllamaService implements LLMProvider {
             clearTimeout(timeout);
 
             if (!response.ok) {
-                console.warn('⚠️ Ollama 返回非 OK 状态:', response.status);
+                logger.warn('⚠️ Ollama 返回非 OK 状态:', response.status);
                 return null;
             }
 
             const data: OllamaTagsResponse = await response.json();
-            console.log('✅ Ollama 检测成功，发现模型:', data.models?.map(m => m.name));
+            logger.info('✅ Ollama 检测成功，发现模型:', data.models?.map(m => m.name));
 
             return data.models || [];
         } catch (error) {
             if (error instanceof Error && error.name === 'AbortError') {
-                console.log('⚠️ Ollama 探测超时');
+                logger.warn('⚠️ Ollama 探测超时');
             } else {
-                console.log('⚠️ Ollama 未检测到:', error);
+                logger.warn('⚠️ Ollama 未检测到:', error);
             }
             return null;
         }
@@ -76,7 +77,7 @@ export class OllamaService implements LLMProvider {
 
         const modelExists = models.some(m => m.name === this.modelName);
         if (!modelExists) {
-            console.warn(`⚠️ 模型 ${this.modelName} 不在列表中，尝试使用第一个可用模型`);
+            logger.warn(`⚠️ 模型 ${this.modelName} 不在列表中，尝试使用第一个可用模型`);
             if (models.length > 0) {
                 this.modelName = models[0].name;
             } else {
@@ -85,7 +86,7 @@ export class OllamaService implements LLMProvider {
         }
 
         this._isReady = true;
-        console.log(`🟢 Ollama 服务就绪，使用模型: ${this.modelName}`);
+        logger.info(`🟢 Ollama 服务就绪，使用模型: ${this.modelName}`);
     }
 
     isReady(): boolean {
@@ -157,7 +158,7 @@ export class OllamaService implements LLMProvider {
                         }
                     } catch (parseError) {
                         // 忽略解析错误（可能是不完整的 JSON）
-                        console.warn('JSON 解析警告:', parseError);
+                        logger.warn('JSON 解析警告:', parseError);
                     }
                 }
             }
@@ -166,10 +167,10 @@ export class OllamaService implements LLMProvider {
         } catch (error) {
             if (error instanceof Error) {
                 if (error.name === 'AbortError') {
-                    console.log('🛑 生成已中止');
+                    logger.warn('🛑 生成已中止');
                     onComplete();
                 } else {
-                    console.error('❌ Ollama 流式响应错误:', error);
+                    logger.error('❌ Ollama 流式响应错误:', error);
                     onError(error);
                 }
             }
@@ -193,7 +194,7 @@ export class OllamaService implements LLMProvider {
      */
     setModel(modelName: string): void {
         this.modelName = modelName;
-        console.log(`🔄 切换 Ollama 模型为: ${modelName}`);
+        logger.info(`🔄 切换 Ollama 模型为: ${modelName}`);
     }
 }
 

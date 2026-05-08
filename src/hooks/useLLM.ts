@@ -4,6 +4,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { logger } from '../utils/logger';
 import {
     LLMMessage,
     ChatMessage,
@@ -261,10 +262,10 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
                     formattedSize: m.size
                 }));
                 setOllamaModels(mappedModels);
-                console.log('📦 已安装模型列表:', mappedModels.map(m => m.name));
+                logger.info('已安装模型列表:', mappedModels.map(m => m.name));
             }
         } catch (e) {
-            console.error('刷新模型列表失败:', e);
+            logger.error('刷新模型列表失败:', e);
         }
     }, []);
 
@@ -284,13 +285,13 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
         try {
             const result = await window.ollama.pullModel(modelName);
             if (result.success) {
-                console.log(`✅ 模型 ${modelName} 下载成功`);
+                logger.info(`模型 ${modelName} 下载成功`);
                 await refreshModels();
             } else {
                 throw new Error(result.output || '下载失败');
             }
         } catch (error) {
-            console.error(`❌ 模型 ${modelName} 下载失败:`, error);
+            logger.error(`模型 ${modelName} 下载失败:`, error);
             setErrorMessage(`下载失败: ${error instanceof Error ? error.message : String(error)}`);
             setTimeout(() => setErrorMessage(null), 3000);
         } finally {
@@ -313,14 +314,14 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
         try {
             const result = await window.ollama.deleteModel(modelName);
             if (result.success) {
-                console.log(`🗑️ 模型 ${modelName} 删除成功`);
+                logger.info(`模型 ${modelName} 删除成功`);
                 await refreshModels();
                 if (modelName === selectedOllamaModel) {
                     setSelectedOllamaModel(ollamaModels[0]?.name || '');
                 }
             }
         } catch (error) {
-            console.error(`❌ 模型 ${modelName} 删除失败:`, error);
+            logger.error(`模型 ${modelName} 删除失败:`, error);
         }
     }, [refreshModels, selectedOllamaModel, ollamaModels]);
 
@@ -333,7 +334,7 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
         try {
             const result = await window.ollama.cancelPull(modelName);
             if (result.success) {
-                console.log(`🛑 已取消下载: ${result.cancelled}`);
+                logger.info(`已取消下载: ${result.cancelled}`);
                 // 清除被取消模型的下载进度
                 if (result.cancelled) {
                     // 可能是多个模型名（逗号分隔）
@@ -350,7 +351,7 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
                 await refreshModels();
             }
         } catch (error) {
-            console.error('取消下载失败:', error);
+            logger.error('取消下载失败:', error);
             // 如果指定了模型名，只清除该模型
             if (modelName) {
                 setDownloadProgressMap(prev => {
@@ -368,12 +369,12 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
      * 初始化 Ollama
      */
     const initializeOllama = useCallback(async (models: OllamaModel[]) => {
-        console.log('🟢 初始化 Ollama，模型数:', models.length);
+        logger.info('初始化 Ollama，模型数:', models.length);
         setOllamaModels(models);
 
         // 如果没有模型，直接设置为 ready 状态让用户下载模型
         if (models.length === 0) {
-            console.log('⚠️ Ollama 服务在线但没有模型，用户可以下载模型');
+            logger.warn('Ollama 服务在线但没有模型，用户可以下载模型');
             setSelectedOllamaModel('');
             setModelName('');
             setStatus('ready'); // 允许用户下载模型
@@ -394,9 +395,9 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
             await ollamaService.initialize();
             ollamaServiceRef.current = ollamaService;
             setStatus('ready');
-            console.log('✅ Ollama 初始化成功，使用模型:', modelToUse);
+            logger.info('Ollama 初始化成功，使用模型:', modelToUse);
         } catch (error) {
-            console.error('❌ Ollama 初始化失败:', error);
+            logger.error('Ollama 初始化失败:', error);
             setErrorMessage('Ollama 初始化失败');
             setStatus('error');
         }
@@ -406,7 +407,7 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
      * 检测并初始化（根据当前选择的引擎）
      */
     const detectAndInitialize = useCallback(async () => {
-        console.log(`🔍 开始检测引擎: ${engineStore.currentEngine}`);
+        logger.info('开始检测引擎:', engineStore.currentEngine);
         setLoadProgress(null);
         setErrorMessage(null);
 
@@ -415,19 +416,19 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
                 // WebLLM 由 engineStore 自动管理，这里只更新状态
                 if (engineStore.webllmReady) {
                     setStatus('ready');
-                    console.log('✅ WebLLM 已就绪');
+                    logger.info('WebLLM 已就绪');
                 } else if (engineStore.webllmLoading) {
                     setStatus('loading');
-                    console.log('⏳ WebLLM 正在加载...');
+                    logger.info('WebLLM 正在加载...');
                 } else if (!engineStore.webllmFirstTimeSetup) {
                     // 只有在非首次使用时才自动初始化（已有缓存）
                     setStatus('detecting');
-                    console.log('🚀 触发 WebLLM 初始化（已有缓存）');
+                    logger.info('触发 WebLLM 初始化（已有缓存）');
                     await engineStore.initWebLLM();
                 } else {
                     // 首次使用，等待用户点击下载按钮
                     setStatus('detecting');
-                    console.log('⏸️ 首次使用，等待用户确认下载');
+                    logger.info('首次使用，等待用户确认下载');
                 }
                 break;
 
@@ -438,7 +439,7 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
                 const httpModels = await OllamaService.detect();
                 if (httpModels !== null) {
                     ollamaOnline = true;
-                    console.log('✅ Ollama HTTP 检测成功，发现模型:', httpModels.length);
+                    logger.info('Ollama HTTP 检测成功，发现模型:', httpModels.length);
                 }
 
                 let models: OllamaModel[] = [];
@@ -458,7 +459,7 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
                             }
                         }
                     } catch (e) {
-                        console.log('IPC listModels 失败:', e);
+                        logger.debug('IPC listModels 失败:', e);
                     }
                 }
 
@@ -467,10 +468,10 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
                 }
 
                 if (ollamaOnline) {
-                    console.log('✅ Ollama 服务在线，模型数:', models.length);
+                    logger.info('Ollama 服务在线，模型数:', models.length);
                     await initializeOllama(models);
                 } else {
-                    console.log('⚠️ 未检测到 Ollama 服务');
+                    logger.warn('未检测到 Ollama 服务');
                     setErrorMessage('未检测到 Ollama 服务。请确保应用已正确启动。');
                     setStatus('error');
                 }
@@ -481,16 +482,16 @@ export function useLLM(engineStore: UseEngineStoreReturn): UseLLMReturn {
                 if (engineStore.cloudConfig.apiKey) {
                     if (engineStore.cloudApiStatus === 'success') {
                         setStatus('ready');
-                        console.log('✅ Cloud API 已配置并验证');
+                        logger.info('Cloud API 已配置并验证');
                     } else {
                         setStatus('detecting');
-                        console.log('🔄 测试 Cloud API 连接...');
+                        logger.info('测试 Cloud API 连接...');
                         await engineStore.testCloudApi();
                     }
                 } else {
                     setStatus('error');
                     setErrorMessage('请先配置 API Key');
-                    console.log('⚠️ Cloud API 未配置');
+                    logger.warn('Cloud API 未配置');
                 }
                 break;
         }
@@ -592,7 +593,7 @@ ${fileListWithPreviews}${hasMore ? '\n... (更多文章)' : ''}`;
     const sendMessage = useCallback(async (content: string) => {
         if (!content.trim() || isGenerating) return;
         if (status !== 'ready') {
-            console.warn('⚠️ Ollama 服务未就绪');
+            logger.warn('Ollama 服务未就绪');
             return;
         }
 
@@ -653,12 +654,12 @@ ${fileListWithPreviews}${hasMore ? '\n... (更多文章)' : ''}`;
 
         llmMessages.push({ role: 'user', content: finalUserContent });
 
-        console.log('🤖 --- LLM Debug Info ---');
-        console.log('Engine:', engineStore.currentEngine);
-        console.log('Context Info:', contextInfo ? 'Present' : 'None');
-        console.log('Final Input Length:', finalUserContent.length);
-        console.log('Full Prompt:', JSON.stringify(llmMessages, null, 2));
-        console.log('-------------------------');
+        logger.debug('--- LLM Debug Info ---');
+        logger.debug('Engine:', engineStore.currentEngine);
+        logger.debug('Context Info:', contextInfo ? 'Present' : 'None');
+        logger.debug('Final Input Length:', finalUserContent.length);
+        logger.debug('Full Prompt:', JSON.stringify(llmMessages, null, 2));
+        logger.debug('-------------------------');
 
         const onToken = (token: string) => {
             setMessages(prev => {
@@ -698,16 +699,16 @@ ${fileListWithPreviews}${hasMore ? '\n... (更多文章)' : ''}`;
 
                     try {
                         await window.chat.save(activeChatPath, limitedMessages);
-                        console.log('💾 聊天记录已保存:', activeChatPath, `(${limitedMessages.length} 条消息)`);
+                        logger.info('聊天记录已保存:', activeChatPath, `(${limitedMessages.length} 条消息)`);
                     } catch (error) {
-                        console.error('保存聊天记录失败:', error);
+                        logger.error('保存聊天记录失败:', error);
                     }
                 }
             }, 0);
         };
 
         const onError = (error: Error) => {
-            console.error('❌ 生成错误:', error);
+            logger.error('生成错误:', error);
             setMessages(prev => {
                 const updated = [...prev];
                 const lastMsg = updated[updated.length - 1];
@@ -754,7 +755,7 @@ ${fileListWithPreviews}${hasMore ? '\n... (更多文章)' : ''}`;
                             response = chunks.choices?.[0]?.message?.content || '';
                         } catch (chatError) {
                             // 如果 chat API 失败，尝试直接 generate
-                            console.warn('chat.completions 失败:', chatError);
+                            logger.warn('chat.completions 失败:', chatError);
                             throw chatError;
                         }
 
@@ -779,14 +780,14 @@ ${fileListWithPreviews}${hasMore ? '\n... (更多文章)' : ''}`;
                             );
                             try {
                                 await window.chat.save(activeChatPath, limitedMessages);
-                                console.log('💾 [WebLLM] 聊天记录已保存:', activeChatPath, `(${limitedMessages.length} 条消息)`);
+                                logger.info('[WebLLM] 聊天记录已保存:', activeChatPath, `(${limitedMessages.length} 条消息)`);
                             } catch (error) {
-                                console.error('保存聊天记录失败:', error);
+                                logger.error('保存聊天记录失败:', error);
                             }
                         }
                     } catch (webllmError) {
                         const errorMsg = webllmError instanceof Error ? webllmError.message : String(webllmError);
-                        console.error('WebLLM 内部错误:', webllmError);
+                        logger.error('WebLLM 内部错误:', webllmError);
 
                         // 检测"模型未加载"错误并提示重新初始化
                         if (errorMsg.includes('Model not loaded') || errorMsg.includes('not loaded before')) {
@@ -798,7 +799,7 @@ ${fileListWithPreviews}${hasMore ? '\n... (更多文章)' : ''}`;
 
                         // BindingError 是 MLC 库的已知问题
                         if (errorMsg.includes('BindingError') || errorMsg.includes('VectorInt')) {
-                            console.log('🔄 检测到 WebLLM BindingError，报告严重错误...');
+                            logger.warn('检测到 WebLLM BindingError，报告严重错误...');
                             const friendlyError = 'WebLLM 内部错误，请尝试点击"重新下载模型"';
 
                             // 报告错误给 store，这会更新全局状态
@@ -866,10 +867,10 @@ ${fileListWithPreviews}${hasMore ? '\n... (更多文章)' : ''}`;
             // 过滤掉 content 为空的消息（防止空气泡）
             const loadedMessages = (history || []).filter(m => m.content && m.content.trim() !== '');
             setMessages(loadedMessages);
-            console.log('📂 加载聊天记录:', chatPath, `(${loadedMessages.length} 条消息)`);
+            logger.info('加载聊天记录:', chatPath, `(${loadedMessages.length} 条消息)`);
             return loadedMessages;
         } catch (error) {
-            console.error('加载聊天记录失败:', error);
+            logger.error('加载聊天记录失败:', error);
             setMessages([]);
             return [];
         }
@@ -930,7 +931,7 @@ ${fileListWithPreviews}${hasMore ? '\n... (更多文章)' : ''}`;
     const redownloadModel = useCallback(async () => {
         if (engineStore.currentEngine !== 'webllm' || !engineStore.selectedModel) return;
 
-        console.log('🔄 开始重新下载模型:', engineStore.selectedModel);
+        logger.info('开始重新下载模型:', engineStore.selectedModel);
 
         try {
             // 1. 删除缓存
@@ -939,7 +940,7 @@ ${fileListWithPreviews}${hasMore ? '\n... (更多文章)' : ''}`;
             // 2. 重新初始化（会触发下载）
             await engineStore.initWebLLM(engineStore.selectedModel);
         } catch (error) {
-            console.error('重新下载失败:', error);
+            logger.error('重新下载失败:', error);
             setErrorMessage('重新下载失败: ' + (error instanceof Error ? error.message : String(error)));
         }
     }, [engineStore]);
@@ -970,7 +971,7 @@ ${fileListWithPreviews}${hasMore ? '\n... (更多文章)' : ''}`;
      * 卸载模型
      */
     const unloadModel = useCallback(() => {
-        console.log('📤 卸载 Ollama 模型...');
+        logger.info('卸载 Ollama 模型...');
         ollamaServiceRef.current = null;
         setStatus('detecting');
         setModelName('');
